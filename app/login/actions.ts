@@ -34,12 +34,23 @@ export async function sendMagicLink(
   });
 
   if (error) {
-    // Supabase returns an error for emails that have no account (sign-ups disabled).
-    const message =
-      error.status === 429
-        ? "Too many attempts. Please wait a minute and try again."
-        : "This email isn't registered. Ask the admin for access.";
-    return { status: "error", message };
+    // With sign-ups disabled, Supabase answers an unknown email with
+    // 422 `otp_disabled` ("Signups not allowed for otp").
+    if (error.code === "otp_disabled") {
+      return { status: "error", message: "This email isn't registered. Ask the admin for access." };
+    }
+    if (error.status === 429) {
+      return { status: "error", message: "Too many attempts. Please wait a minute and try again." };
+    }
+    console.error("[login] signInWithOtp failed:", {
+      status: error.status,
+      code: error.code,
+      message: error.message,
+    });
+    return {
+      status: "error",
+      message: `Couldn't send the sign-in link (${error.code ?? error.status ?? "unknown error"}). Please try again.`,
+    };
   }
 
   return { status: "sent", email };

@@ -1,11 +1,16 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 
 /**
  * Supabase client for Server Components, Server Functions and Route Handlers.
  * Create a new one per request — never share it across requests.
  */
 export async function createClient() {
+  // Partial prefetching pre-renders session (cookie) content ahead of time, but Supabase
+  // reads the clock (Date.now) while validating the session, which Next forbids during
+  // prerender. connection() marks everything after it as request-time only.
+  await connection();
   const cookieStore = await cookies();
 
   return createServerClient(
