@@ -53,8 +53,19 @@ app/login/actions.ts          server action sendMagicLink: Zod email check, sign
 app/auth/confirm/route.ts     magic-link landing: handles ?code= (PKCE, the default template) and ?token_hash=&type=;
                               on failure redirects to /login?error=link
 app/auth/signout/route.ts     POST → signOut → 303 to /login
-app/page.tsx                  "Today" page: redirects to /onboarding if there's no profile, else shows the kcal + macro
-                              targets and an "Edit profile" link (becomes the full dashboard in Phase 4)
+app/page.tsx                  Today dashboard. Static header (Profile, Sign out) + <Suspense> Dashboard: no profile → /onboarding;
+                              ?date=YYYY-MM-DD (past or today only, else today) → DateNav, RemainingRing, MacroBars,
+                              AddFoodForm (key=date), 4 MealSections
+app/food-actions.ts           server actions addFoodEntry(input) / deleteFoodEntry(id): Zod → Supabase → refresh()
+components/remaining-ring.tsx SVG ring: kcal left (green) / over (red), eaten · target caption
+components/macro-bars.tsx     protein/carbs/fat eaten vs target bars (red when over)
+components/meal-section.tsx   one meal: entries (name, amount, P/C/F, kcal) + subtotal
+components/delete-entry-button.tsx  client: calls deleteFoodEntry in a transition
+components/date-nav.tsx       ‹ prev · Today/Yesterday/"Mon, Dec 1" · next › (next hidden on today); "/" means today
+components/add-food-form.tsx  client: meal tabs (default from the local hour), name + kcal, optional macros/amount in <details>
+lib/dates.ts                  todayIn(tz) / hourIn(tz) via Intl (invalid tz → UTC), addDays, isISODate, dayLabel (+ tests)
+lib/totals.ts                 MEALS, FoodEntry type, sumTotals, groupByMeal, remaining, mealForHour (+ tests)
+lib/entries.ts                getEntries(date): the user's food_entries for a local date (server only)
 app/onboarding/page.tsx       loads the existing profile (inside Suspense) → pre-fills the form (doubles as "edit profile")
 app/onboarding/onboarding-form.tsx  client wizard: About you (units, sex, DOB, height, weight) → Activity → Goal + rate →
                               review the computed BMR/TDEE/targets (editable, "Reset to recommended")
@@ -62,7 +73,7 @@ app/onboarding/actions.ts     server action saveProfile(input): Zod-validates, u
 lib/nutrition.ts              pure math: ageOn, bmr, tdee, dailyAdjustment, calorieTarget (1200 F / 1500 M floor,
                               rounded to 10), macroTargets (protein 1.8 g/kg, fat 25%, carbs the rest), unit conversions
 lib/nutrition.test.ts         19 Vitest tests with hand-checked reference values
-lib/schemas.ts                Zod profileInputSchema (metric; age 13–100; maintain forces rate 0)
+lib/schemas.ts                Zod profileInputSchema (metric; age 13–100; maintain forces rate 0) and foodEntryInputSchema
 lib/profile.ts                Profile row type + getProfile() (null when onboarding isn't done; throws on DB errors)
 supabase/migrations/0001_init.sql  profiles, food_entries, weight_logs + RLS "Owner has full access" + updated_at trigger
 vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids a Vite ESM warning)
@@ -85,12 +96,22 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
   prerendering". Fix: `lib/supabase/server.ts` calls `await connection()` first, so all Supabase server
   access is request-time only. Keep that line.
 - `cookies()`, `headers()` and `searchParams` are all async (await them).
+- After a mutation in a server action, call `refresh()` from `next/cache` to re-render the current page.
+- `new Date()` in a server component must come **after** a request-time call (e.g. `getProfile()` → `connection()`),
+  or the prerender errors.
+- Keep pure logic (`lib/dates.ts`, `lib/totals.ts`, `lib/nutrition.ts`) free of server imports so Vitest can
+  import it; server data access lives in `lib/entries.ts` / `lib/profile.ts`.
 - `AGENTS.md` is generated and maintained by `next dev`; keep it committed.
 - `@types/node` was bumped to `^22` (Vitest 5 requires it; the local Node is 22.13).
 
 ## Auth behaviour and known quirks
 - Magic links use PKCE: **the link must be opened in the same browser that requested it.**
 - Supabase's built-in email sender is limited to a few emails per hour; use custom SMTP if that becomes a problem.
+- **Testing on a phone over Wi-Fi** (`http://<LAN-IP>:3000`, the "Network" address `npm run dev` prints, currently
+  `10.0.0.166`): add `http://<LAN-IP>:3000/auth/confirm` to Supabase Redirect URLs. Otherwise Supabase falls back to the
+  Site URL `localhost`, which on a phone means the phone itself ("can't open page"). Request a new link after
+  changing it, and open the link in the same browser (not the Gmail in-app browser). The LAN IP can change after a router
+  restart. Phase 8 (an HTTPS Vercel URL) is the permanent fix.
 - For an unknown email Supabase returns `422 otp_disabled "Signups not allowed for otp"`. `app/login/actions.ts` shows
   "isn't registered" only for that code, shows "Too many attempts" for 429, and otherwise shows the error code and
   `console.error`s the details.
@@ -118,7 +139,7 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 | 1 | Scaffold: Next.js, Tailwind, Supabase clients, env, Vitest, git | ✅ Done |
 | 2 | Auth: magic-link login, proxy route protection, sign-out | ✅ Done (tested with a real login) |
 | 3 | Schema migration + RLS, `lib/nutrition.ts` + tests, onboarding wizard, redirect to /onboarding when there's no profile | ✅ Done (tested by the user 2026-12-01) |
-| 4 | Manual food logging + Today dashboard (remaining ring, macro bars, meals, date navigation) | ⏭ Next |
+| 4 | Manual food logging + Today dashboard (remaining ring, macro bars, meals, date navigation) | ✅ Done (tested by the user 2026-12-02) |
 | 5 | NLP logging: `/api/parse-meal` → `MealParser` (Gemini) → editable preview card → save; parse cache, rate limit, 429 fallback to manual entry | Planned |
 | 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | Planned |
 | 7 | Quality of life: recent foods/favorites, copy yesterday, water, exercise calories | Planned |
@@ -141,4 +162,8 @@ USDA FoodData Central grounding for LLM estimates.
   `vitest.config.ts` → `.mts`.
 - **2026-12-01:** created the private GitHub repo and pushed `273f0ad` (Phases 1–2) to `main`. Phase 3 testing found two bugs:
   `42501 permission denied` (missing grants → `0002_grants.sql`) and "`Date.now()` while prerendering"
-  (→ `connection()` in `lib/supabase/server.ts`). Both fixed.
+  (→ `connection()` in `lib/supabase/server.ts`). Both fixed. Phase 3 tested by the user; committed and pushed as `301fea2`.
+- **2026-12-02, Phase 4:** Today dashboard with manual logging, delete, ring, macro bars and date navigation. No new migration
+  (`food_entries` already existed). Pure helpers are split into `lib/totals.ts` (tested) and server fetching into `lib/entries.ts`.
+  34 tests in total. User-tested: all dashboard checks passed. The phone magic link failed with "can't open page" because the LAN
+  Redirect URL wasn't allow-listed (config only, no code change; see "Auth behaviour").

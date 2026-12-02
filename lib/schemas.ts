@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { ACTIVITY_LEVELS, GOALS, SEXES, ageOn } from "./nutrition";
+import { MEALS } from "./totals";
 
 const isoDate = z.iso.date(); // YYYY-MM-DD
 
@@ -27,3 +28,25 @@ export const profileInputSchema = z
   .transform((p) => ({ ...p, goalRateKgPerWeek: p.goal === "maintain" ? 0 : p.goalRateKgPerWeek }));
 
 export type ProfileInput = z.input<typeof profileInputSchema>;
+
+/** Optional macro field: empty → 0. */
+const grams = z
+  .number({ error: "Macros must be numbers." })
+  .min(0, "Can't be negative.")
+  .max(1000, "That looks too high.")
+  .default(0);
+
+/** A food entry as submitted by the add-food form. */
+export const foodEntryInputSchema = z.object({
+  entryDate: z.iso.date(),
+  meal: z.enum(MEALS),
+  name: z.string().trim().min(1, "Please enter a food name.").max(200),
+  kcal: z.number({ error: "Please enter the calories." }).min(0, "Can't be negative.").max(10000, "That looks too high."),
+  proteinG: grams,
+  carbsG: grams,
+  fatG: grams,
+  quantity: z.number({ error: "Amount must be a number." }).positive("Amount must be more than 0.").max(100000).optional(),
+  unit: z.string().trim().max(30).optional(),
+});
+
+export type FoodEntryInput = z.input<typeof foodEntryInputSchema>;
