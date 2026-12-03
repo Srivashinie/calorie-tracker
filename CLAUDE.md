@@ -26,7 +26,8 @@ A personal daily calorie and macro tracker, installable on a phone as a PWA. Foo
 ## Repository
 - GitHub: https://github.com/Srivashinie/calorie-tracker (**private**; may go public later for the portfolio). Branch `main`.
 - Commit messages: **no `Co-Authored-By` / AI attribution lines.** Before every push, check that `.env.local` isn't
-  tracked and scan for keys.
+  tracked and scan for keys. The user's Gemini key uses the newer `AQ.` format, not `AIza…`, so the scan must check that
+  the actual values from `.env.local` don't appear in staged content, not just known prefixes.
 
 ## Commands
 - `npm run dev`: dev server at http://localhost:3000 (restart after editing `.env.local`)
@@ -36,7 +37,11 @@ A personal daily calorie and macro tracker, installable on a phone as a PWA. Foo
 
 ## Environment (`.env.local`, git-ignored; template in `.env.example`)
 - `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`: Supabase → Project Settings → API
-- `LLM_PROVIDER=gemini`, `GEMINI_API_KEY`: still a placeholder; needed from Phase 5
+- `LLM_PROVIDER=gemini`, `GEMINI_API_KEY` (from aistudio.google.com → Get API key; free, no card)
+- Optional: `GEMINI_MODEL` (code default `gemini-3.8-flash`), `GEMINI_FALLBACK_MODEL` (unset = off), `PARSE_DAILY_LIMIT` (default 50).
+  **The user's `.env.local` uses `GEMINI_MODEL=gemini-3.5-flash-lite` and `GEMINI_FALLBACK_MODEL=gemini-3.8-flash`**: 3.8 Flash was
+  overloaded (503) on every free-tier try, and `gemini-2.5-flash-lite` returns 404 "no longer available to new users" even though
+  `models.get` still lists it. Verify a model with a real generateContent call, not models.get.
 - API keys are server-only: never give them a `NEXT_PUBLIC_` prefix.
 
 ## Current file layout
@@ -66,6 +71,42 @@ components/add-food-form.tsx  client: meal tabs (default from the local hour), n
 lib/dates.ts                  todayIn(tz) / hourIn(tz) via Intl (invalid tz → UTC), addDays, isISODate, dayLabel (+ tests)
 lib/totals.ts                 MEALS, FoodEntry type, sumTotals, groupByMeal, remaining, mealForHour (+ tests)
 lib/entries.ts                getEntries(date): the user's food_entries for a local date (server only)
+components/add-food-form.tsx  (Phase 5) card with meal tabs + "Describe it" (SmartAdd, default) / "Manual" (ManualEntry) tabs;
+                              SmartAdd's onFallback switches to Manual and shows an amber notice
+components/smart-add.tsx      textarea → parseMeal → editable preview rows (name, qty, unit, kcal, P/C/F, confidence badge,
+                              assumptions, ✕ remove) → addParsedEntries. Enter submits, Shift+Enter is a newline
+app/parse-actions.ts          parseMeal(text): validate (≤500 chars) → profile → parse_cache hit (free) → consume_parse_quota RPC
+                              (PARSE_DAILY_LIMIT, default 50/day, user's local date) → getMealParser().parse → cleanParseResult →
+                              cache upsert. Errors return {kind: input|limit|config|quota|unavailable|invalid}
+app/food-actions.ts           + addParsedEntries({entryDate, meal, rawText, items}): one atomic multi-row insert, source "ai"
+lib/llm/types.ts              ParsedItem Zod schema (all fields required, no nulls: providers handle that better), MealParser
+                              interface, ParserError(kind)
+lib/llm/prompt.ts             SYSTEM_PROMPT + PARSE_JSON_SCHEMA (provider-neutral)
+lib/llm/validate.ts           cleanParseResult (drops bad items, rounds; >20 items or a bad shape → ParserError "invalid"),
+                              normalizeMealText (cache key)
+lib/llm/gemini.ts             createGeminiParser({apiKey, model, fallbackModel, generate?, sleep?}): @google/genai generateContent
+                              with responseMimeType JSON + responseJsonSchema. Retries temporary errors (500/503/504/network)
+                              after 1s then 2s (3 attempts), then tries GEMINI_FALLBACK_MODEL once if set. Maps ApiError
+                              429→quota (never retried), 400 api-key/401/403/404→config, else unavailable.
+                              gemini.test.ts drives it with a fake `generate` (no network)
+components/smart-add.tsx note: config/quota/limit → switch to Manual; unavailable/invalid → stay, keep text, "Try again".
+                              (5b) If every item is "sure" (source table, or AI confidence high) → auto-add via
+                              addParsedEntries + a green "✓ Added N kcal · Undo" banner for 10 s (Undo = deleteFoodEntries(ids),
+                              puts the text back). Otherwise the editable preview, with a "table" or "AI · confidence" tag per row
+app/parse-actions.ts note:    (5b) parseMeal = quickParse (food table) first; if everything matched, no AI and no quota. Otherwise
+                              only the unmatched parts (or the full text if nothing matched) go to parseWithAI. If the AI fails but
+                              table items exist → ok with a `notice`. A failed AI call is refunded via refund_parse_quota (0004).
+                              Items carry source "table" | "ai" (type ParsedFood)
+lib/foods/table.ts            ~150 foods: kcal/P/C/F per 100 g (basis "g") or per 100 ml ("ml"), USDA-rounded; aliases
+                              (lowercase, incl. Indian names); optional piece {grams,label}; note (assumption); alcohol flag.
+                              Ambiguous names map to the common form ("rice" = cooked white rice, "chicken" = cooked breast)
+lib/foods/quick-parse.ts      quickParse(text) → {items, unmatched}. Splits on , ; + & and/with/plus, and before each amount
+                              ("250g rice 100g chicken"). Amount first or last; g/kg/oz/lb/ml/l; counts/slice/piece/scoop need
+                              food.piece; number words (a, two, half). findFood: exact alias → singular → neutral words dropped
+                              (grilled, boiled…). "2%" isn't an amount. ml of a solid food → unmatched
+lib/foods/quick-parse.test.ts 22 tests incl. table integrity (unique ids/aliases, 4/4/9 macro check within max(20 kcal, 18%))
+app/food-actions.ts note:     addParsedEntries returns {ok, ids}; items carry source; deleteFoodEntries(ids ≤ 20) for Undo
+lib/llm/index.ts              getMealParser() from LLM_PROVIDER (only "gemini" for now; placeholder key → config error)
 app/onboarding/page.tsx       loads the existing profile (inside Suspense) → pre-fills the form (doubles as "edit profile")
 app/onboarding/onboarding-form.tsx  client wizard: About you (units, sex, DOB, height, weight) → Activity → Goal + rate →
                               review the computed BMR/TDEE/targets (editable, "Reset to recommended")
@@ -123,7 +164,10 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 - PostgREST error `42501 permission denied for table` = missing GRANTs. This project does **not** auto-grant new
   tables to the API roles, so every new table needs an explicit
   `grant select, insert, update, delete on public.<table> to authenticated;` (see `0002_grants.sql`). Never grant to `anon`.
-- Applied so far: `0001_init.sql`, `0002_grants.sql` (keep this list current).
+- Applied so far: `0001_init.sql` … `0005_food_table_source.sql` (all five; keep this list current).
+  0005 changes the `food_entries.source` check to manual | ai | table (Postgres error 23514 if it isn't run). 0003 adds `parse_cache` (per-user, PK user_id+text_key), `parse_usage` (PK user_id+usage_date)
+  and the `consume_parse_quota(p_date, p_limit)` function (security invoker, atomic upsert; EXECUTE revoked from anon/public).
+- PostgREST `PGRST202` = function not found (migration not run).
 - RLS policies use `(select auth.uid())` (cached per statement, the Supabase-recommended form).
 - `food_entries.user_id` / `weight_logs.user_id` default to `auth.uid()`, so inserts can omit them.
 
@@ -140,8 +184,8 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 | 2 | Auth: magic-link login, proxy route protection, sign-out | ✅ Done (tested with a real login) |
 | 3 | Schema migration + RLS, `lib/nutrition.ts` + tests, onboarding wizard, redirect to /onboarding when there's no profile | ✅ Done (tested by the user 2026-12-01) |
 | 4 | Manual food logging + Today dashboard (remaining ring, macro bars, meals, date navigation) | ✅ Done (tested by the user 2026-12-02) |
-| 5 | NLP logging: `/api/parse-meal` → `MealParser` (Gemini) → editable preview card → save; parse cache, rate limit, 429 fallback to manual entry | Planned |
-| 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | Planned |
+| 5 | NLP logging: `parseMeal` server action (not an API route) → `MealParser` (Gemini) → editable preview → save; parse cache, daily limit, fallback to manual entry | ✅ Done incl. 5b food table + auto-add/Undo (tested by the user 2026-12-02) |
+| 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | ⏭ Next |
 | 7 | Quality of life: recent foods/favorites, copy yesterday, water, exercise calories | Planned |
 | 8 | PWA manifest/icons + Vercel deploy | Planned |
 | 9 | Optional: friends, demo mode, README polish, GitHub Actions CI | Optional |
@@ -166,4 +210,13 @@ USDA FoodData Central grounding for LLM estimates.
 - **2026-12-02, Phase 4:** Today dashboard with manual logging, delete, ring, macro bars and date navigation. No new migration
   (`food_entries` already existed). Pure helpers are split into `lib/totals.ts` (tested) and server fetching into `lib/entries.ts`.
   34 tests in total. User-tested: all dashboard checks passed. The phone magic link failed with "can't open page" because the LAN
-  Redirect URL wasn't allow-listed (config only, no code change; see "Auth behaviour").
+  Redirect URL wasn't allow-listed (config only, no code change; see "Auth behaviour"). Committed as `a3d6a19` (not pushed yet).
+- **2026-12-02, Phase 5:** AI meal parsing via a server action. The provider layer lives in `lib/llm/`, and tests use canned
+  responses (no live API calls). 43 tests. Built before the user had a Gemini key, so the live parse is untested.
+- **2026-12-02, Phase 5 hardening:** the first live call got `503 UNAVAILABLE "high demand"` (free-tier overload; the key itself
+  is valid). Added retry with backoff, an optional fallback model, "Try again" instead of a forced switch to Manual, and a
+  quota refund for failed calls (0004). 54 tests.
+- **2026-12-02, Phase 5b:** the user still got no values from the free tier (see the model notes in Environment), and wants
+  "250g of rice 100g of chicken" to calculate and log reliably. A direct test with gemini-3.5-flash-lite returned 325 + 165 kcal
+  in 1.7 s. The user chose a built-in food table + auto-add with Undo (they did not pick model-list fallback or Groq). Added
+  `lib/foods/`, migration 0005, auto-add/Undo. 76 tests. The user confirmed everything works, including live AI output.

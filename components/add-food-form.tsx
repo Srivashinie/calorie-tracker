@@ -3,9 +3,59 @@
 import { useRef, useState, useTransition } from "react";
 import { addFoodEntry } from "@/app/food-actions";
 import { MEALS, MEAL_LABELS, type Meal } from "@/lib/totals";
+import { SmartAdd } from "./smart-add";
 
 const input =
   "w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 outline-none focus:border-zinc-900 dark:border-zinc-700 dark:focus:border-zinc-100";
+
+type Mode = "describe" | "manual";
+
+/** Add-food card: meal tabs + "Describe it" (AI) / "Manual" modes. */
+export function AddFoodForm({ entryDate, defaultMeal }: { entryDate: string; defaultMeal: Meal }) {
+  const [meal, setMeal] = useState<Meal>(defaultMeal);
+  const [mode, setMode] = useState<Mode>("describe");
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const tab = (active: boolean) =>
+    `rounded-md py-1.5 ${active ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`;
+
+  return (
+    <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
+      <div className="flex items-center justify-between">
+        <h2 className="font-medium">Add food</h2>
+        <div className="grid grid-cols-2 gap-1 rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-900" role="tablist" aria-label="Entry mode">
+          {(["describe", "manual"] as const).map((m) => (
+            <button key={m} type="button" role="tab" aria-selected={mode === m}
+              onClick={() => { setMode(m); setNotice(null); }} className={`${tab(mode === m)} px-2.5`}>
+              {m === "describe" ? "Describe it" : "Manual"}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900" role="radiogroup" aria-label="Meal">
+        {MEALS.map((m) => (
+          <button key={m} type="button" role="radio" aria-checked={meal === m} onClick={() => setMeal(m)} className={tab(meal === m)}>
+            {MEAL_LABELS[m]}
+          </button>
+        ))}
+      </div>
+
+      {notice && (
+        <p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-800 dark:bg-amber-950 dark:text-amber-200">
+          {notice}
+        </p>
+      )}
+
+      {mode === "describe" ? (
+        <SmartAdd entryDate={entryDate} meal={meal}
+          onFallback={(message) => { setNotice(message || null); setMode("manual"); }} />
+      ) : (
+        <ManualEntry entryDate={entryDate} meal={meal} />
+      )}
+    </section>
+  );
+}
 
 /** Empty → undefined, otherwise a number (NaN if not numeric, which Zod rejects). */
 function num(fd: FormData, key: string): number | undefined {
@@ -13,11 +63,9 @@ function num(fd: FormData, key: string): number | undefined {
   return v === "" ? undefined : Number(v);
 }
 
-/** Manual food entry. Phase 5 adds natural-language (AI) parsing on top. */
-export function AddFoodForm({ entryDate, defaultMeal }: { entryDate: string; defaultMeal: Meal }) {
+function ManualEntry({ entryDate, meal }: { entryDate: string; meal: Meal }) {
   const formRef = useRef<HTMLFormElement>(null);
   const nameRef = useRef<HTMLInputElement>(null);
-  const [meal, setMeal] = useState<Meal>(defaultMeal);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -45,24 +93,13 @@ export function AddFoodForm({ entryDate, defaultMeal }: { entryDate: string; def
   }
 
   return (
-    <form ref={formRef} action={submit} className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
-      <h2 className="font-medium">Add food</h2>
-
-      <div className="grid grid-cols-4 gap-1 rounded-lg bg-zinc-100 p-1 text-sm dark:bg-zinc-900" role="radiogroup" aria-label="Meal">
-        {MEALS.map((m) => (
-          <button key={m} type="button" role="radio" aria-checked={meal === m} onClick={() => setMeal(m)}
-            className={`rounded-md py-1.5 ${meal === m ? "bg-white font-medium shadow-sm dark:bg-zinc-700" : "text-zinc-500"}`}>
-            {MEAL_LABELS[m]}
-          </button>
-        ))}
-      </div>
-
+    <form ref={formRef} action={submit} className="space-y-3">
       <div className="grid grid-cols-[1fr_7rem] gap-2">
         <input ref={nameRef} name="name" required maxLength={200} placeholder="Food, e.g. Banana" aria-label="Food name" className={input} />
         <input name="kcal" required inputMode="decimal" placeholder="kcal" aria-label="Calories" className={input} />
       </div>
 
-      <details className="group">
+      <details>
         <summary className="cursor-pointer select-none text-sm text-zinc-500">Macros &amp; amount (optional)</summary>
         <div className="mt-2 grid grid-cols-3 gap-2">
           <input name="protein" inputMode="decimal" placeholder="Protein g" aria-label="Protein grams" className={input} />
