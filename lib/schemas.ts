@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { ACTIVITY_LEVELS, GOALS, SEXES, ageOn } from "./nutrition";
+import { ACTIVITY_LEVELS, GOALS, SEXES, ageOn, lbToKg } from "./nutrition";
 import { MEALS } from "./totals";
 
 const isoDate = z.iso.date(); // YYYY-MM-DD
@@ -50,3 +50,19 @@ export const foodEntryInputSchema = z.object({
 });
 
 export type FoodEntryInput = z.input<typeof foodEntryInputSchema>;
+
+/** A weigh-in as submitted by the weight form, converted to kg (0.1 precision, like the column). */
+export const weightLogInputSchema = z
+  .object({
+    date: isoDate,
+    weight: z.number({ error: "Please enter your weight." }).positive("Weight must be more than 0."),
+    unit: z.enum(["kg", "lb"]),
+  })
+  .transform((w) => ({
+    date: w.date,
+    weightKg: Math.round((w.unit === "lb" ? lbToKg(w.weight) : w.weight) * 10) / 10,
+  }))
+  .refine((w) => w.weightKg >= 30, "Weight looks too low.")
+  .refine((w) => w.weightKg <= 300, "Weight looks too high.");
+
+export type WeightLogInput = z.input<typeof weightLogInputSchema>;

@@ -116,6 +116,20 @@ lib/nutrition.ts              pure math: ageOn, bmr, tdee, dailyAdjustment, calo
 lib/nutrition.test.ts         19 Vitest tests with hand-checked reference values
 lib/schemas.ts                Zod profileInputSchema (metric; age 13–100; maintain forces rate 0) and foodEntryInputSchema
 lib/profile.ts                Profile row type + getProfile() (null when onboarding isn't done; throws on DB errors)
+app/progress/page.tsx         (Phase 6) Progress page: ?range=7|30|90 (default 30) → StatCards, CalorieChart, WeightChart,
+                              WeightForm, profile-drift hint (latest weigh-in > 2 kg from profile weight), WeeklyTable
+app/progress/weight-actions.ts  logWeight({date, weight, unit}) (Zod, no future dates, upsert on user_id+log_date) /
+                              deleteWeightLog(id). Weigh-ins do NOT change the profile weight or targets
+lib/progress.ts               pure: parseRange, dailySeries (zero-fills), averageOfLogged (skips unlogged days), weekStart (Monday),
+                              weeklyAverages, streaks (current counts from yesterday if today isn't logged; longest), weight series/change
+lib/progress.test.ts          18 tests
+lib/history.ts                server: getEntryRows(start,end), getLoggedDates(since) (365 days for streaks), getWeightLogs,
+                              getRecentWeightLogs. Paged in 1000-row chunks (PostgREST's default max rows)
+components/calorie-chart.tsx  client, Recharts BarChart: daily kcal, dashed target line, red when over, hover tooltip
+components/weight-chart.tsx   client, Recharts LineChart on a numeric day axis (uneven gaps stay proportional)
+components/stat-cards.tsx     current/longest streak, average kcal per logged day vs target, weight change in range
+components/weekly-table.tsx   weekly averages (kcal, P/C/F, days logged), newest first
+components/weight-form.tsx    client: date + weight in kg/lb (from profile unit_system), last 10 weigh-ins with delete
 supabase/migrations/0001_init.sql  profiles, food_entries, weight_logs + RLS "Owner has full access" + updated_at trigger
 vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids a Vite ESM warning)
 ```
@@ -185,8 +199,8 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 | 3 | Schema migration + RLS, `lib/nutrition.ts` + tests, onboarding wizard, redirect to /onboarding when there's no profile | ✅ Done (tested by the user 2026-12-01) |
 | 4 | Manual food logging + Today dashboard (remaining ring, macro bars, meals, date navigation) | ✅ Done (tested by the user 2026-12-02) |
 | 5 | NLP logging: `parseMeal` server action (not an API route) → `MealParser` (Gemini) → editable preview → save; parse cache, daily limit, fallback to manual entry | ✅ Done incl. 5b food table + auto-add/Undo (tested by the user 2026-12-02) |
-| 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | ⏭ Next |
-| 7 | Quality of life: recent foods/favorites, copy yesterday, water, exercise calories | Planned |
+| 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | ✅ Done (tested by the user 2026-12-07) |
+| 7 | Quality of life: recent foods/favorites, copy yesterday, water, exercise calories | ⏭ Next |
 | 8 | PWA manifest/icons + Vercel deploy | Planned |
 | 9 | Optional: friends, demo mode, README polish, GitHub Actions CI | Optional |
 
@@ -220,3 +234,6 @@ USDA FoodData Central grounding for LLM estimates.
   "250g of rice 100g of chicken" to calculate and log reliably. A direct test with gemini-3.5-flash-lite returned 325 + 165 kcal
   in 1.7 s. The user chose a built-in food table + auto-add with Undo (they did not pick model-list fallback or Groq). Added
   `lib/foods/`, migration 0005, auto-add/Undo. 76 tests. The user confirmed everything works, including live AI output.
+- **2026-12-07, Phase 6:** `/progress` page (Progress link in the dashboard header): streaks, average kcal, weight change,
+  a daily calorie bar chart, a weight line chart, weight logging and weekly averages. Added `recharts@3.11.3`. No migration
+  (`weight_logs` and its grants already existed in 0001/0002). 94 tests; lint, typecheck and build pass. Tested by the user: all checks passed.

@@ -14,10 +14,13 @@ import { groupByMeal, mealForHour, sumTotals } from "@/lib/totals";
 export default function Home({ searchParams }: PageProps<"/">) {
   return (
     <main className="mx-auto flex w-full max-w-md flex-1 flex-col gap-5 px-4 py-6">
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Calorie Tracker</h1>
-        <div className="flex items-center gap-2">
-          <Link href="/onboarding" className="rounded-lg px-3 py-1.5 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900">
+        <div className="flex items-center gap-1">
+          <Link href="/progress" className="rounded-lg px-2 py-1.5 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900">
+            Progress
+          </Link>
+          <Link href="/onboarding" className="rounded-lg px-2 py-1.5 text-sm text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-900">
             Profile
           </Link>
           <form action="/auth/signout" method="post">
