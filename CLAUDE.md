@@ -21,7 +21,7 @@ A personal daily calorie and macro tracker, installable on a phone as a PWA. Foo
 - **LLM (Phase 5):** a provider-neutral `MealParser` in `lib/llm/`, chosen by the `LLM_PROVIDER` env var. The default
   is `gemini` (Google Gemini API free tier, `@google/genai`); `groq` or `claude` (Haiku) can be swapped in later.
 - **Zod 4** for validation (note: `z.email()`, not `z.string().email()`), **Vitest 5** for unit tests.
-- Hosting (Phase 8): Vercel free tier.
+- Hosting (Phase 8): Vercel free (Hobby) tier, deployed from GitHub `main` (every push redeploys). See "Deployment".
 
 ## Repository
 - GitHub: https://github.com/Srivashinie/calorie-tracker (**private**; may go public later for the portfolio). Branch `main`.
@@ -140,13 +140,21 @@ components/quick-add.tsx      (7a) "Recent" tab: favourites (★ removes) then r
 components/favorite-button.tsx  ☆/★ on each entry row (matched to a favourite by name key)
 components/copy-meal-button.tsx  on an empty meal: "Copy yesterday's lunch (3 items · 650 kcal)" from the day before the viewed date
 lib/activity.ts               (7b) pure: EXERCISE_CREDIT_SHARE (0 = exercise doesn't change the budget, the user's choice;
-                              0.5/1 to eat some or all back), exerciseCredit, totalBurned, waterProgress, ml↔fl oz, WATER_PRESETS (+ 9 tests)
+                              0.5/1 to eat some or all back), exerciseCredit, totalBurned, waterProgress, WATER_UNIT = "ml" (water is always ml,
+                              even for imperial profiles; weight still follows the profile), ml↔fl oz helpers kept, WATER_PRESETS (+ 10 tests)
 app/activity-actions.ts       (7b) addWater({date, ml ≤ 2000}), undoLastWater(date) (deletes the newest add), setWaterGoal (500–10000 ml,
                               profiles.water_goal_ml), addExercise({date, name, minutes?, kcal}), deleteExercise(id)
 lib/entries.ts note:          (7b) + getWaterLogs(date), getExerciseEntries(date)
-components/water-card.tsx     (7b) bar, +250/+500 ml (+8/+16 oz when imperial; stored in ml), Undo last, "Change goal"
+components/water-card.tsx     (7b) bar, +250/+500 ml (always ml, see WATER_UNIT), Undo last, "Change goal"
 components/exercise-card.tsx  (7b) activity form (name, optional min, kcal) + list with delete + kcal burned total
 components/remaining-ring.tsx note: optional exerciseCredit raises the budget (caption "+ N exercise"); 0 while the share is 0
+app/manifest.ts               (Phase 8) PWA manifest → /manifest.webmanifest (standalone, portrait, icons below)
+app/layout.tsx note:          real title/description, appleWebApp (title "Calories"), apple-touch-icon, themeColor per
+                              color scheme, viewportFit "cover" (+ safe-area padding on body in globals.css)
+proxy.ts note:                the matcher also skips manifest.webmanifest / *.webmanifest: phones fetch the manifest while
+                              signed out, and a redirect to /login would break "Install"
+scripts/make-icons.mjs        renders the icon design (sharp) → public/icon.svg, icon-192/512.png, icon-maskable-512.png
+                              (ring inside the 80% safe zone), apple-touch-icon.png (180, full-bleed). PNGs are committed
 supabase/migrations/0001_init.sql  profiles, food_entries, weight_logs + RLS "Owner has full access" + updated_at trigger
 vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids a Vite ESM warning)
 ```
@@ -157,6 +165,17 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
   `http://localhost:3000/auth/confirm`. **Add the Vercel URL here too when deploying (Phase 8).**
 - Users are added via **Users → Add user → Create new user** with **Auto Confirm** ticked.
   Do NOT use "Invite user": invite emails use the implicit (#access_token) flow, which `/auth/confirm` doesn't handle.
+
+## Deployment (Phase 8, done manually in dashboards)
+- **Vercel:** Add New → Project → import `Srivashinie/calorie-tracker` (framework auto-detected, no build settings to change).
+  Environment Variables (Production + Preview): `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `LLM_PROVIDER`,
+  `GEMINI_API_KEY`, `GEMINI_MODEL`, `GEMINI_FALLBACK_MODEL` (same values as `.env.local`). Changing a variable needs a redeploy.
+  Settings → Functions → region: pick the one nearest the Supabase project's region (every page makes several DB queries).
+- **Supabase → Authentication → URL Configuration:** Site URL = the Vercel URL; Redirect URLs = `https://<app>.vercel.app/auth/confirm`
+  **plus** the existing `http://localhost:3000/auth/confirm` (and the LAN one if still used). The magic link's redirect comes from
+  the request's Origin header (`app/login/actions.ts`), so each origin used must be allow-listed.
+- **Phone install:** open the Vercel URL → sign in → iPhone: Safari Share → Add to Home Screen; Android: Chrome ⋮ → Install app.
+  No service worker / offline mode (the app needs the network anyway); installing works without one.
 
 ## Next 16 gotchas (learned the hard way)
 - `middleware.ts` is deprecated → use `proxy.ts`, exporting `proxy()`.
@@ -219,7 +238,7 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 | 5 | NLP logging: `parseMeal` server action (not an API route) → `MealParser` (Gemini) → editable preview → save; parse cache, daily limit, fallback to manual entry | ✅ Done incl. 5b food table + auto-add/Undo (tested by the user 2026-12-02) |
 | 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | ✅ Done (tested by the user 2026-12-07) |
 | 7 | Quality of life: 7a recent foods/favorites, copy yesterday · 7b water, exercise calories | ✅ Done: 7a + 7b (tested by the user 2026-12-07) |
-| 8 | PWA manifest/icons + Vercel deploy | ⏭ Next |
+| 8 | PWA manifest/icons + Vercel deploy | 🚧 Code done 2026-12-07; Vercel/Supabase setup + phone install by the user next |
 | 9 | Optional: friends, demo mode, README polish, GitHub Actions CI | Optional |
 
 Backlog: barcode scan (Open Food Facts), photo → macros, recipes, reminders, CSV export, weekly AI summary,
@@ -262,3 +281,8 @@ USDA FoodData Central grounding for LLM estimates.
 - **2026-12-07, Phase 7b:** water card (quick adds, Undo last, editable goal) and exercise card on the dashboard, migration 0007.
   Exercise is recorded only (EXERCISE_CREDIT_SHARE = 0, the user's choice); the ring supports a credit for later. The Progress page
   still uses the base target. 112 tests; lint, typecheck and build pass. Tested by the user: all checks passed.
+- **2026-12-07, water unit fix:** the user's profile is imperial, so water showed in oz. The user wants ml: water is now always
+  shown in ml (`WATER_UNIT`); weight still follows the profile (lb). Display only: water was always stored in ml.
+- **2026-12-07, Phase 8 (code):** manifest, icons (generated by `scripts/make-icons.mjs`), layout metadata/viewport, safe-area padding,
+  and a proxy fix so the manifest loads while signed out (checked with `next start` + curl: manifest and icons 200, `/` → 307 /login).
+  113 tests; lint, typecheck and build pass. Deploying to Vercel and the Supabase URL settings are dashboard steps for the user.
