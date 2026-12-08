@@ -54,9 +54,11 @@ export type WaterUnit = "ml" | "oz";
 
 export const ML_PER_FL_OZ = 29.5735;
 
-export function waterUnitFor(unitSystem: "metric" | "imperial"): WaterUnit {
-  return unitSystem === "imperial" ? "oz" : "ml";
-}
+/**
+ * Water is always shown in ml, whatever the profile's unit system (the user's choice, 2026-12-07; weight still
+ * follows the profile). The oz helpers below stay so a separate water-unit setting can be added later.
+ */
+export const WATER_UNIT: WaterUnit = "ml";
 
 /** ml → display amount: whole ml, or fl oz to one decimal. */
 export function displayWater(ml: number, unit: WaterUnit): number {

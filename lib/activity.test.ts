@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
   EXERCISE_CREDIT_SHARE,
+  WATER_PRESETS,
+  WATER_UNIT,
   displayWater,
   exerciseCredit,
   toMl,
@@ -44,6 +46,10 @@ describe("waterProgress", () => {
 });
 
 describe("water units", () => {
+  it("always shows water in ml with 250/500 ml buttons", () => {
+    expect(WATER_UNIT).toBe("ml");
+    expect(WATER_PRESETS[WATER_UNIT]).toEqual([250, 500]);
+  });
   it("converts fl oz both ways", () => {
     expect(toMl(8, "oz")).toBe(237);
     expect(displayWater(237, "oz")).toBe(8);

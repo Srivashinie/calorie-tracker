@@ -8,7 +8,7 @@ import { DateNav } from "@/components/date-nav";
 import { MacroBars } from "@/components/macro-bars";
 import { MealSection } from "@/components/meal-section";
 import { RemainingRing } from "@/components/remaining-ring";
-import { exerciseCredit, totalBurned, waterProgress, waterUnitFor } from "@/lib/activity";
+import { WATER_UNIT, exerciseCredit, totalBurned, waterProgress } from "@/lib/activity";
 import { addDays, dayLabel, hourIn, isISODate, todayIn } from "@/lib/dates";
 import { getEntries, getExerciseEntries, getFavorites, getRecentFoodRows, getWaterLogs } from "@/lib/entries";
 import { getProfile } from "@/lib/profile";
@@ -97,7 +97,7 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
         })}
       </div>
       {/* key resets the cards' local state (errors, goal editor, form) when switching days */}
-      <WaterCard key={`water-${date}`} date={date} unit={waterUnitFor(profile.unit_system)} adds={waterLogs.length}
+      <WaterCard key={`water-${date}`} date={date} unit={WATER_UNIT} adds={waterLogs.length}
         progress={waterProgress(waterLogs, profile.water_goal_ml ?? 2000)} />
       <ExerciseCard key={`exercise-${date}`} date={date} entries={exercise} />
     </div>
