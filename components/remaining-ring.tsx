@@ -5,11 +5,15 @@ const STROKE = 16;
 const R = (SIZE - STROKE) / 2;
 const CIRCUMFERENCE = 2 * Math.PI * R;
 
-/** Circular progress showing calories left for the day (red when over). */
-export function RemainingRing({ target, eaten }: { target: number; eaten: number }) {
-  const left = remaining(target, eaten);
+/**
+ * Circular progress showing calories left for the day (red when over).
+ * `exerciseCredit` (kcal, see EXERCISE_CREDIT_SHARE) raises the day's budget; 0 = no change.
+ */
+export function RemainingRing({ target, eaten, exerciseCredit = 0 }: { target: number; eaten: number; exerciseCredit?: number }) {
+  const budget = target + exerciseCredit;
+  const left = remaining(budget, eaten);
   const over = left < 0;
-  const fraction = target > 0 ? Math.min(eaten / target, 1) : 0;
+  const fraction = budget > 0 ? Math.min(eaten / budget, 1) : 0;
   const fmt = (n: number) => Math.abs(n).toLocaleString("en-US");
 
   return (
@@ -41,6 +45,7 @@ export function RemainingRing({ target, eaten }: { target: number; eaten: number
       </div>
       <figcaption className="text-sm text-zinc-500 tabular-nums">
         {fmt(Math.round(eaten))} eaten · {fmt(target)} target
+        {exerciseCredit > 0 && <> + {fmt(exerciseCredit)} exercise</>}
       </figcaption>
     </figure>
   );

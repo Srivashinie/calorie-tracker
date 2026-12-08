@@ -130,6 +130,23 @@ components/weight-chart.tsx   client, Recharts LineChart on a numeric day axis (
 components/stat-cards.tsx     current/longest streak, average kcal per logged day vs target, weight change in range
 components/weekly-table.tsx   weekly averages (kcal, P/C/F, days logged), newest first
 components/weight-form.tsx    client: date + weight in kg/lb (from profile unit_system), last 10 weigh-ins with delete
+lib/quick-foods.ts            (7a) pure: QuickFood/FavoriteFood types, nameKey, foodKey (name+qty+unit, case-insensitive),
+                              recentFoods (dedupe newest-first, skip favourite names, cap 12), amountLabel (+ 9 tests)
+lib/entries.ts note:          (7a) + getRecentFoodRows(since) (last 30 days, ≤300 rows) and getFavorites()
+app/food-actions.ts note:     (7a) + relogFood (keeps the original source), addFavorite(entryId) (upsert on user_id,name_key:
+                              same name replaces), removeFavorite(id), copyMeal({fromDate,toDate,meal}) (server reads the source
+                              rows; refuses when the target meal isn't empty, so a double tap can't copy twice)
+components/quick-add.tsx      (7a) "Recent" tab: favourites (★ removes) then recent foods; tap = log to the selected meal
+components/favorite-button.tsx  ☆/★ on each entry row (matched to a favourite by name key)
+components/copy-meal-button.tsx  on an empty meal: "Copy yesterday's lunch (3 items · 650 kcal)" from the day before the viewed date
+lib/activity.ts               (7b) pure: EXERCISE_CREDIT_SHARE (0 = exercise doesn't change the budget, the user's choice;
+                              0.5/1 to eat some or all back), exerciseCredit, totalBurned, waterProgress, ml↔fl oz, WATER_PRESETS (+ 9 tests)
+app/activity-actions.ts       (7b) addWater({date, ml ≤ 2000}), undoLastWater(date) (deletes the newest add), setWaterGoal (500–10000 ml,
+                              profiles.water_goal_ml), addExercise({date, name, minutes?, kcal}), deleteExercise(id)
+lib/entries.ts note:          (7b) + getWaterLogs(date), getExerciseEntries(date)
+components/water-card.tsx     (7b) bar, +250/+500 ml (+8/+16 oz when imperial; stored in ml), Undo last, "Change goal"
+components/exercise-card.tsx  (7b) activity form (name, optional min, kcal) + list with delete + kcal burned total
+components/remaining-ring.tsx note: optional exerciseCredit raises the budget (caption "+ N exercise"); 0 while the share is 0
 supabase/migrations/0001_init.sql  profiles, food_entries, weight_logs + RLS "Owner has full access" + updated_at trigger
 vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids a Vite ESM warning)
 ```
@@ -178,7 +195,8 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 - PostgREST error `42501 permission denied for table` = missing GRANTs. This project does **not** auto-grant new
   tables to the API roles, so every new table needs an explicit
   `grant select, insert, update, delete on public.<table> to authenticated;` (see `0002_grants.sql`). Never grant to `anon`.
-- Applied so far: `0001_init.sql` … `0005_food_table_source.sql` (all five; keep this list current).
+- Applied so far: `0001_init.sql` … `0007_water_exercise.sql` (all seven; keep this list current). 0007 adds `profiles.water_goal_ml` (default 2000), `water_logs` (one row per add) and `exercise_entries`.
+  Postgres `42703` (undefined column) on `water_goal_ml` = 0007 not run. 0006 adds `favorite_foods` (generated `name_key` = lower(btrim(name)), unique user_id+name_key, RLS, grants).
   0005 changes the `food_entries.source` check to manual | ai | table (Postgres error 23514 if it isn't run). 0003 adds `parse_cache` (per-user, PK user_id+text_key), `parse_usage` (PK user_id+usage_date)
   and the `consume_parse_quota(p_date, p_limit)` function (security invoker, atomic upsert; EXECUTE revoked from anon/public).
 - PostgREST `PGRST202` = function not found (migration not run).
@@ -200,8 +218,8 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 | 4 | Manual food logging + Today dashboard (remaining ring, macro bars, meals, date navigation) | ✅ Done (tested by the user 2026-12-02) |
 | 5 | NLP logging: `parseMeal` server action (not an API route) → `MealParser` (Gemini) → editable preview → save; parse cache, daily limit, fallback to manual entry | ✅ Done incl. 5b food table + auto-add/Undo (tested by the user 2026-12-02) |
 | 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | ✅ Done (tested by the user 2026-12-07) |
-| 7 | Quality of life: recent foods/favorites, copy yesterday, water, exercise calories | ⏭ Next |
-| 8 | PWA manifest/icons + Vercel deploy | Planned |
+| 7 | Quality of life: 7a recent foods/favorites, copy yesterday · 7b water, exercise calories | ✅ Done: 7a + 7b (tested by the user 2026-12-07) |
+| 8 | PWA manifest/icons + Vercel deploy | ⏭ Next |
 | 9 | Optional: friends, demo mode, README polish, GitHub Actions CI | Optional |
 
 Backlog: barcode scan (Open Food Facts), photo → macros, recipes, reminders, CSV export, weekly AI summary,
@@ -237,3 +255,10 @@ USDA FoodData Central grounding for LLM estimates.
 - **2026-12-07, Phase 6:** `/progress` page (Progress link in the dashboard header): streaks, average kcal, weight change,
   a daily calorie bar chart, a weight line chart, weight logging and weekly averages. Added `recharts@3.11.3`. No migration
   (`weight_logs` and its grants already existed in 0001/0002). 94 tests; lint, typecheck and build pass. Tested by the user: all checks passed.
+- **2026-12-07, Phase 7a:** split Phase 7 into 7a (recent foods, favourites, copy yesterday) and 7b (water, exercise). Built 7a:
+  a "Recent" tab in Add food, ☆/★ on entries, a per-meal "Copy yesterday's …" button, and migration 0006. 103 tests; lint,
+  typecheck and build pass. Tested by the user: all checks passed. The user chose exercise credit
+  "none" for 7b.
+- **2026-12-07, Phase 7b:** water card (quick adds, Undo last, editable goal) and exercise card on the dashboard, migration 0007.
+  Exercise is recorded only (EXERCISE_CREDIT_SHARE = 0, the user's choice); the ring supports a credit for later. The Progress page
+  still uses the base target. 112 tests; lint, typecheck and build pass. Tested by the user: all checks passed.

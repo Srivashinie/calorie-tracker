@@ -2,13 +2,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Suspense } from "react";
 import { AddFoodForm } from "@/components/add-food-form";
+import { ExerciseCard } from "@/components/exercise-card";
+import { WaterCard } from "@/components/water-card";
 import { DateNav } from "@/components/date-nav";
 import { MacroBars } from "@/components/macro-bars";
 import { MealSection } from "@/components/meal-section";
 import { RemainingRing } from "@/components/remaining-ring";
-import { hourIn, isISODate, todayIn } from "@/lib/dates";
-import { getEntries } from "@/lib/entries";
+import { exerciseCredit, totalBurned, waterProgress, waterUnitFor } from "@/lib/activity";
+import { addDays, dayLabel, hourIn, isISODate, todayIn } from "@/lib/dates";
+import { getEntries, getExerciseEntries, getFavorites, getRecentFoodRows, getWaterLogs } from "@/lib/entries";
 import { getProfile } from "@/lib/profile";
+import { nameKey, recentFoods } from "@/lib/quick-foods";
 import { groupByMeal, mealForHour, sumTotals } from "@/lib/totals";
 
 export default function Home({ searchParams }: PageProps<"/">) {
@@ -48,15 +52,25 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
   // Only past days or today; anything else (missing, malformed, future) shows today.
   const date = isISODate(requested) && requested <= today ? requested : today;
 
-  const entries = await getEntries(date);
+  const dayBefore = addDays(date, -1);
+  const [entries, previousEntries, favorites, recentRows, waterLogs, exercise] = await Promise.all([
+    getEntries(date),
+    getEntries(dayBefore),
+    getFavorites(),
+    getRecentFoodRows(addDays(today, -30)),
+    getWaterLogs(date),
+    getExerciseEntries(date),
+  ]);
   const totals = sumTotals(entries);
   const meals = groupByMeal(entries);
+  const previousMeals = groupByMeal(previousEntries);
+  const favoriteIds = Object.fromEntries(favorites.map((f) => [nameKey(f.name), f.id]));
   const defaultMeal = date === today ? mealForHour(hourIn(profile.timezone, now)) : "snack";
 
   return (
     <div className="flex flex-col gap-5">
       <DateNav date={date} today={today} />
-      <RemainingRing target={profile.target_kcal} eaten={totals.kcal} />
+      <RemainingRing target={profile.target_kcal} eaten={totals.kcal} exerciseCredit={exerciseCredit(totalBurned(exercise))} />
       <MacroBars
         macros={[
           { label: "Protein", eaten: totals.proteinG, target: profile.target_protein_g, color: "bg-sky-500" },
@@ -65,12 +79,27 @@ async function Dashboard({ searchParams }: Pick<PageProps<"/">, "searchParams">)
         ]}
       />
       {/* key resets the form's meal choice when switching days */}
-      <AddFoodForm key={date} entryDate={date} defaultMeal={defaultMeal} />
+      <AddFoodForm key={date} entryDate={date} defaultMeal={defaultMeal} favorites={favorites}
+        recent={recentFoods(recentRows, favorites)} />
       <div className="flex flex-col gap-3">
-        {meals.map((m) => (
-          <MealSection key={m.meal} meal={m.meal} entries={m.entries} totals={m.totals} />
-        ))}
+        {meals.map((m, i) => {
+          const prev = previousMeals[i]; // same MEALS order
+          return (
+            <MealSection
+              key={m.meal}
+              meal={m.meal}
+              entries={m.entries}
+              totals={m.totals}
+              favoriteIds={favoriteIds}
+              copy={{ fromDate: dayBefore, toDate: date, fromLabel: dayLabel(dayBefore, today), count: prev.entries.length, kcal: prev.totals.kcal }}
+            />
+          );
+        })}
       </div>
+      {/* key resets the cards' local state (errors, goal editor, form) when switching days */}
+      <WaterCard key={`water-${date}`} date={date} unit={waterUnitFor(profile.unit_system)} adds={waterLogs.length}
+        progress={waterProgress(waterLogs, profile.water_goal_ml ?? 2000)} />
+      <ExerciseCard key={`exercise-${date}`} date={date} entries={exercise} />
     </div>
   );
 }

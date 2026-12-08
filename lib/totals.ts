@@ -23,7 +23,7 @@ export interface FoodEntry {
   protein_g: number;
   carbs_g: number;
   fat_g: number;
-  source: "manual" | "ai";
+  source: "manual" | "ai" | "table";
   created_at: string;
 }
 

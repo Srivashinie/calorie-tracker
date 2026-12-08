@@ -18,6 +18,8 @@ export interface Profile {
   target_fat_g: number;
   unit_system: "metric" | "imperial";
   timezone: string;
+  /** Daily water goal (migration 0007). */
+  water_goal_ml: number;
   created_at: string;
   updated_at: string;
 }

@@ -2,16 +2,30 @@
 
 import { useRef, useState, useTransition } from "react";
 import { addFoodEntry } from "@/app/food-actions";
+import type { FavoriteFood, QuickFood } from "@/lib/quick-foods";
 import { MEALS, MEAL_LABELS, type Meal } from "@/lib/totals";
+import { QuickAdd } from "./quick-add";
 import { SmartAdd } from "./smart-add";
 
 const input =
   "w-full rounded-lg border border-zinc-300 bg-transparent px-3 py-2 outline-none focus:border-zinc-900 dark:border-zinc-700 dark:focus:border-zinc-100";
 
-type Mode = "describe" | "manual";
+type Mode = "describe" | "recent" | "manual";
 
-/** Add-food card: meal tabs + "Describe it" (AI) / "Manual" modes. */
-export function AddFoodForm({ entryDate, defaultMeal }: { entryDate: string; defaultMeal: Meal }) {
+const MODE_LABELS: Record<Mode, string> = { describe: "Describe it", recent: "Recent", manual: "Manual" };
+
+/** Add-food card: meal tabs + "Describe it" (AI) / "Recent" (favourites + recent foods) / "Manual" modes. */
+export function AddFoodForm({
+  entryDate,
+  defaultMeal,
+  favorites,
+  recent,
+}: {
+  entryDate: string;
+  defaultMeal: Meal;
+  favorites: FavoriteFood[];
+  recent: QuickFood[];
+}) {
   const [meal, setMeal] = useState<Meal>(defaultMeal);
   const [mode, setMode] = useState<Mode>("describe");
   const [notice, setNotice] = useState<string | null>(null);
@@ -23,11 +37,11 @@ export function AddFoodForm({ entryDate, defaultMeal }: { entryDate: string; def
     <section className="space-y-3 rounded-xl border border-zinc-200 p-4 dark:border-zinc-800">
       <div className="flex items-center justify-between">
         <h2 className="font-medium">Add food</h2>
-        <div className="grid grid-cols-2 gap-1 rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-900" role="tablist" aria-label="Entry mode">
-          {(["describe", "manual"] as const).map((m) => (
+        <div className="grid grid-cols-3 gap-1 rounded-lg bg-zinc-100 p-1 text-xs dark:bg-zinc-900" role="tablist" aria-label="Entry mode">
+          {(["describe", "recent", "manual"] as const).map((m) => (
             <button key={m} type="button" role="tab" aria-selected={mode === m}
               onClick={() => { setMode(m); setNotice(null); }} className={`${tab(mode === m)} px-2.5`}>
-              {m === "describe" ? "Describe it" : "Manual"}
+              {MODE_LABELS[m]}
             </button>
           ))}
         </div>
@@ -47,12 +61,12 @@ export function AddFoodForm({ entryDate, defaultMeal }: { entryDate: string; def
         </p>
       )}
 
-      {mode === "describe" ? (
+      {mode === "describe" && (
         <SmartAdd entryDate={entryDate} meal={meal}
           onFallback={(message) => { setNotice(message || null); setMode("manual"); }} />
-      ) : (
-        <ManualEntry entryDate={entryDate} meal={meal} />
       )}
+      {mode === "recent" && <QuickAdd entryDate={entryDate} meal={meal} favorites={favorites} recent={recent} />}
+      {mode === "manual" && <ManualEntry entryDate={entryDate} meal={meal} />}
     </section>
   );
 }

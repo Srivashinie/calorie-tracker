@@ -1,8 +1,34 @@
+import { nameKey } from "@/lib/quick-foods";
 import { MEAL_LABELS, type FoodEntry, type Meal, type Totals } from "@/lib/totals";
+import { CopyMealButton } from "./copy-meal-button";
 import { DeleteEntryButton } from "./delete-entry-button";
+import { FavoriteButton } from "./favorite-button";
 
-/** One meal's entries with a kcal subtotal and a delete button per entry. */
-export function MealSection({ meal, entries, totals }: { meal: Meal; entries: FoodEntry[]; totals: Totals }) {
+export interface CopyOffer {
+  fromDate: string;
+  toDate: string;
+  fromLabel: string;
+  count: number;
+  kcal: number;
+}
+
+/**
+ * One meal's entries with a kcal subtotal, a favourite star and a delete button per entry.
+ * `favoriteIds` maps a favourite's name key to its id. `copy` offers to copy the day before's meal when this one is empty.
+ */
+export function MealSection({
+  meal,
+  entries,
+  totals,
+  favoriteIds,
+  copy,
+}: {
+  meal: Meal;
+  entries: FoodEntry[];
+  totals: Totals;
+  favoriteIds: Record<string, string>;
+  copy: CopyOffer | null;
+}) {
   return (
     <section className="rounded-xl border border-zinc-200 dark:border-zinc-800">
       <header className="flex items-center justify-between px-4 py-2.5">
@@ -26,11 +52,15 @@ export function MealSection({ meal, entries, totals }: { meal: Meal; entries: Fo
                 </div>
               </div>
               <span className="tabular-nums">{Math.round(Number(e.kcal))}</span>
-              <DeleteEntryButton id={e.id} name={e.name} />
+              <span className="flex items-center">
+                <FavoriteButton entryId={e.id} favoriteId={favoriteIds[nameKey(e.name)] ?? null} name={e.name} />
+                <DeleteEntryButton id={e.id} name={e.name} />
+              </span>
             </li>
           ))}
         </ul>
       )}
+      {entries.length === 0 && copy && copy.count > 0 && <CopyMealButton meal={meal} {...copy} />}
     </section>
   );
 }
