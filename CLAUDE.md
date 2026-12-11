@@ -163,8 +163,11 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 
 ## Supabase dashboard configuration (done manually, not in code)
 - Authentication → Sign In / Providers: Email enabled, **"Allow new users to sign up" OFF**.
-- Authentication → URL Configuration: Site URL `http://localhost:3000`; Redirect URL
-  `http://localhost:3000/auth/confirm`. **Add the Vercel URL here too when deploying (Phase 8).**
+- Authentication → URL Configuration: Site URL = the Vercel URL; Redirect URLs = `https://calorie-tracker-mu-hazel.vercel.app/auth/confirm`
+  and `http://localhost:3000/auth/confirm` (plus the LAN one if used). Only the link fallback needs these; the code login doesn't.
+- **Custom SMTP** (Authentication → Emails → SMTP Settings): Gmail, `smtp.gmail.com`, port 465, a Gmail **app password**
+  (needs 2-Step Verification). Supabase only allows editing email templates once custom SMTP is on.
+- Email Templates → **Magic Link** shows `{{ .Token }}` (the sign-in code) plus the `{{ .ConfirmationURL }}` link.
 - Users are added via **Users → Add user → Create new user** with **Auto Confirm** ticked.
   Do NOT use "Invite user": invite emails use the implicit (#access_token) flow, which `/auth/confirm` doesn't handle.
 
@@ -205,7 +208,7 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
   Magic Link. Why: on iPhone the Gmail app opens links in its own in-app browser (same user agent as Safari, separate
   cookies), so the PKCE link failed. Supabase logs showed /verify hits with no /token exchange = code verifier cookie missing.
 - Magic links use PKCE: **the link must be opened in the same browser that requested it.**
-- Supabase's built-in email sender is limited to a few emails per hour; use custom SMTP if that becomes a problem.
+- Emails go through custom SMTP (Gmail, ~500/day). The per-hour email cap is under Authentication → Rate Limits.
 - **Testing on a phone over Wi-Fi** (`http://<LAN-IP>:3000`, the "Network" address `npm run dev` prints, currently
   `10.0.0.166`): add `http://<LAN-IP>:3000/auth/confirm` to Supabase Redirect URLs. Otherwise Supabase falls back to the
   Site URL `localhost`, which on a phone means the phone itself ("can't open page"). Request a new link after
@@ -246,11 +249,23 @@ vitest.config.mts             node env, `@` alias, passWithNoTests (.mts avoids 
 | 5 | NLP logging: `parseMeal` server action (not an API route) → `MealParser` (Gemini) → editable preview → save; parse cache, daily limit, fallback to manual entry | ✅ Done incl. 5b food table + auto-add/Undo (tested by the user 2026-12-02) |
 | 6 | History & progress: weight log, charts (Recharts), weekly averages, streaks | ✅ Done (tested by the user 2026-12-07) |
 | 7 | Quality of life: 7a recent foods/favorites, copy yesterday · 7b water, exercise calories | ✅ Done: 7a + 7b (tested by the user 2026-12-07) |
-| 8 | PWA manifest/icons + Vercel deploy | 🚧 Code done 2026-12-07; Vercel/Supabase setup + phone install by the user next |
+| 8 | PWA manifest/icons + Vercel deploy | ✅ Done (live, installed on the user's iPhone 2026-12-10) |
 | 9 | Optional: friends, demo mode, README polish, GitHub Actions CI | Optional |
 
 Backlog: barcode scan (Open Food Facts), photo → macros, recipes, reminders, CSV export, weekly AI summary,
 USDA FoodData Central grounding for LLM estimates.
+
+## Next steps (as of 2026-12-10)
+The app is complete for daily personal use (Phases 1–8). Everything below is optional; pick one at a time.
+1. **Use it daily for a week or two** and note annoyances: real use is the best guide to what to build next.
+2. **Phase 9a, GitHub Actions CI:** on push/PR run `npm ci`, lint, `npx next typegen` + `tsc --noEmit`, `npm run test`, `npm run build`
+   (build needs dummy `NEXT_PUBLIC_SUPABASE_*` env values). Small, and a good portfolio signal.
+3. **Phase 9b, README:** what it does, screenshots (dashboard, smart add, progress, phone install), stack, architecture
+   (parse pipeline: food table → cache → quota → Gemini), setup (env, migrations 0001–0007, Supabase dashboard steps), $0 cost notes.
+4. **Phase 9c, friends (~4):** dashboard only: Supabase Users → Add user (Auto Confirm), send them the URL; they sign in with a code.
+   Gemini free quota is shared; `PARSE_DAILY_LIMIT` (50/user/day) caps it.
+5. **Phase 9d, going public:** scan the full git history for secrets before switching the repo to public; optionally a demo account.
+6. **Backlog ideas** (see above), most useful first: CSV export, barcode scan, reminders, weekly AI summary.
 
 ## Progress log
 - **2026-11-30, Phase 1:** scaffolded with create-next-app (Next 16.4.6); added Supabase, Zod, @google/genai and Vitest;
@@ -300,3 +315,5 @@ USDA FoodData Central grounding for LLM estimates.
   verifier cookie. Added sign-in with the emailed one-time code (`verifyCode`); the link remains as a fallback. Needs `{{ .Token }}`
   in the Magic Link email template, which Supabase only allows with custom SMTP (set up with a Gmail app password).
   113 tests; lint, typecheck and build pass. Tested by the user on the iPhone over LAN: works.
+- **2026-12-10, Phase 8 done:** code login live on Vercel (`82c39b9`). The user installed the app on iPhone (Add to Home Screen with
+  "Open as Web App" on), signed in with a code inside the installed app, and confirmed everything works.
